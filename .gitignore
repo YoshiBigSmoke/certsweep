@@ -1,0 +1,23 @@
+# Cache local — no subir datos de escaneos
+webexplorer/
+*.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Entornos virtuales
+venv/
+env/
+.venv/
+
+# Resultados de escaneos guardados localmente
+*.txt
+!requirements.txt
+
+# IDEs
+.vscode/
+.idea/
