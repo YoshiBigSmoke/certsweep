@@ -1,68 +1,144 @@
 # WebExplorer
 
-A domain discovery and reconnaissance tool that finds real websites by TLD or geographic region using public certificate transparency logs and web archive data.
+A passive domain discovery and reconnaissance tool that finds real websites by TLD or geographic region. It uses public Certificate Transparency Logs, the Internet Archive, and urlscan.io — no intrusive scanning, no target interaction during discovery.
 
-## How it works
+---
 
-WebExplorer queries three public sources in parallel:
+## What it does
 
-- **[crt.sh](https://crt.sh)** — Certificate Transparency Logs. Every HTTPS certificate issued publicly is logged here, making it an index of the internet's SSL-enabled domains.
-- **[Wayback Machine CDX API](https://web.archive.org)** — Internet Archive's crawl index. Captures domains that predate mandatory HTTPS, including older or less common sites.
-- **[urlscan.io](https://urlscan.io)** — Web scanning service. Additional domain coverage (optional API key for best results).
+Given a TLD like `.co` or a region like `latam`, WebExplorer:
 
-After discovery, it verifies each domain with DNS resolution and an HTTP probe, reporting live status, IP, TLS usage, HTTP status code, page title, and server header.
+1. **Discovers** domain names from three public sources in parallel
+2. **Verifies** each domain with a DNS lookup and an HTTP/HTTPS probe
+3. **Reports** which sites are live — including IP address, TLS status, HTTP status code, page title, and server header
+4. **Caches** everything locally in SQLite so data accumulates over time and the tool keeps working even when remote sources are down
 
-Results are cached locally in SQLite so repeated scans accumulate knowledge over time and work offline if sources are unavailable.
+---
 
-## Features
+## How it works internally
 
-- Discovery via crt.sh + Wayback Machine + urlscan.io in parallel
-- Prefix-based fallback scanning when global queries return partial results
-- Patient retry logic for crt.sh (up to 4 attempts with backoff)
-- Local SQLite cache — no duplicate storage, strict per-TLD isolation
-- Full scan results cached: IP, HTTP status, title, server
-- 60+ country TLDs organized by geographic region
-- Generic and new gTLD support (.com, .io, .ai, .xyz, .tech, etc.)
-- Rich terminal UI with progress bars and colored output
+### Phase 1 — Discovery
+
+Three sources run in parallel via `ThreadPoolExecutor`:
+
+| Source | Method | What it finds |
+|--------|--------|---------------|
+| **crt.sh** | `GET /?q=%.{tld}&output=json` | All domains with a public SSL certificate for that TLD |
+| **Wayback Machine CDX API** | `GET /cdx/search/cdx?url=*.{tld}` | Domains crawled by the Internet Archive (including HTTP-only and historical sites) |
+| **urlscan.io** | `GET /api/v1/search/?q=domain:*.{tld}` | Additional coverage from browser-based scans (optional API key) |
+
+If the global crt.sh query doesn't reach the domain limit, a **prefix fallback** kicks in: it queries `a%.{tld}`, `b%.{tld}`, ..., `z%.{tld}` in parallel batches of 5 to extract more results.
+
+crt.sh has a known instability problem — its PostgreSQL backend goes down under load. WebExplorer handles this with **patient retry logic**: up to 4 attempts, 60s timeout per attempt, 30s wait between retries. While waiting, it shows the user the retry status in real time.
+
+### Phase 2 — Verification
+
+Each discovered domain goes through:
+
+1. **DNS resolution** — resolves the `A` record to get the IP. Domains that fail DNS are marked and skipped for HTTP.
+2. **HTTP probe** — tries HTTPS first, falls back to HTTP. Follows redirects, reads up to 50KB of the response body, extracts the page `<title>` tag.
+3. **Parallelized** — all domains are verified concurrently with a configurable thread pool (default: 15 workers).
+
+### Phase 3 — Cache
+
+Results are saved to `webexplorer/cache.db` (SQLite) automatically after every successful scan:
+
+- **Domain discovery** is saved after Phase 1
+- **Verification results** (IP, status, title, server) are saved after Phase 2
+- `INSERT OR IGNORE` prevents duplicates — if a domain is already in the database, it is skipped without overwriting
+- Cache is **strictly isolated by TLD** — querying `.co` only reads and writes `.co` entries, never `.com` or anything else
+- If crt.sh is unavailable and no results come from any source, the tool **falls back to the local cache for that exact TLD** and shows previously discovered domains
+
+```
+Phase 1: crt.sh + Wayback + urlscan ──► merge ──► save to cache
+                                                        │
+                              if all sources fail ◄─────┘
+                                        │
+                              load from cache (same TLD only)
+```
+
+---
+
+## Requirements
+
+- Python **3.10 or higher**
+- Internet connection (for discovery phases)
+- No API keys required (urlscan.io works in free tier with reduced results)
+
+### Python dependencies
+
+```
+requests>=2.33.0
+dnspython>=2.8.0
+urllib3>=2.6.0
+beautifulsoup4>=4.14.0
+rich>=15.0.0
+```
+
+Install with:
+
+```bash
+pip install -r requirements.txt
+```
+
+---
 
 ## Installation
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/webexplorer.git
+git clone https://github.com/YoshiBigSmoke/webexplorer.git
 cd webexplorer
 pip install -r requirements.txt
+python3 webexplorer.py --help
 ```
 
-Python 3.10+ required.
+Works on any system with Python 3.10+. Tested on **Arch Linux** with Python 3.13.
+
+---
 
 ## Usage
 
 ```bash
-# Single country
+# Single TLD
 python3 webexplorer.py -t .co
 python3 webexplorer.py -t .jp
 
-# Multiple TLDs at once
+# Multiple TLDs in one run
 python3 webexplorer.py -t .ke .ng .za
 
-# Full region
+# Full geographic region
 python3 webexplorer.py -r latam
 python3 webexplorer.py -r africa
 python3 webexplorer.py -r europe
 
-# Generic / global TLDs
-python3 webexplorer.py -r generic      # .com .net .org .io .co .app .dev .ai
-python3 webexplorer.py -r new-gtld     # .xyz .online .site .tech .store ...
+# Generic and modern gTLDs
+python3 webexplorer.py -r generic       # .com .net .org .io .co .app .dev .ai
+python3 webexplorer.py -r new-gtld      # .xyz .online .site .tech .store ...
 
-# Control output
-python3 webexplorer.py -t .au -l 50          # 50 domains per TLD (default: 30)
-python3 webexplorer.py -t .au -w 20          # 20 parallel threads (default: 15)
-python3 webexplorer.py -t .au -o results.txt # save live domains to file
+# Tune the scan
+python3 webexplorer.py -t .au -l 50     # 50 domains per TLD (default: 30)
+python3 webexplorer.py -t .au -w 20     # 20 parallel threads (default: 15)
+python3 webexplorer.py -t .au -o out.txt  # save live domains to a text file
 
-# Cache management
-python3 webexplorer.py --cache-info          # show what's stored locally
-python3 webexplorer.py -t .co --no-cache     # force fresh data (still saves)
+# Cache
+python3 webexplorer.py --cache-info     # show what's stored locally
+python3 webexplorer.py -t .co --no-cache  # skip cache fallback (still saves new data)
 ```
+
+### Flags
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `-t` | One or more TLDs to scan | — |
+| `-r` | Predefined region | — |
+| `-l` | Max domains to discover per TLD | `30` |
+| `-w` | Parallel verification threads | `15` |
+| `-o` | Save live results to a text file | — |
+| `--cache-info` | Show local cache summary | — |
+| `--no-cache` | Don't use cache as fallback | — |
+| `--list-regions` | List all available regions | — |
+
+---
 
 ## Available regions
 
@@ -80,26 +156,62 @@ python3 webexplorer.py -t .co --no-cache     # force fresh data (still saves)
 | `canada` | .ca |
 | `uk` | .uk .co.uk .org.uk .me.uk |
 
-## Cache
+---
 
-Results are stored automatically in `webexplorer/cache.db` (SQLite). Each scan adds new domains without overwriting existing entries. If crt.sh is unavailable, the tool falls back to cached data for the exact TLD requested — no cross-TLD mixing.
+## Cache database
+
+The cache is a SQLite file at `webexplorer/cache.db`, created automatically on first run. Schema:
+
+```sql
+CREATE TABLE domains (
+    tld         TEXT     NOT NULL,
+    domain      TEXT     NOT NULL,
+    ts          INTEGER  NOT NULL,   -- first discovery timestamp
+    ip          TEXT,                -- resolved IP address
+    alive       INTEGER,             -- 1 = responded, 0 = did not respond
+    https       INTEGER,             -- 1 = HTTPS, 0 = HTTP only
+    status      INTEGER,             -- HTTP status code
+    title       TEXT,                -- page <title>
+    server      TEXT,                -- Server response header
+    verified_at INTEGER,             -- last verification timestamp
+    PRIMARY KEY (tld, domain)
+)
+```
+
+Query examples:
 
 ```bash
-# Query the cache directly
-sqlite3 webexplorer/cache.db "SELECT domain, ip, status, title FROM domains WHERE tld='co' AND alive=1;"
-sqlite3 webexplorer/cache.db "SELECT tld, COUNT(*) FROM domains GROUP BY tld;"
+# All live .co domains with their IPs and titles
+sqlite3 webexplorer/cache.db \
+  "SELECT domain, ip, status, title FROM domains WHERE tld='co' AND alive=1;"
+
+# Domain count per TLD
+sqlite3 webexplorer/cache.db \
+  "SELECT tld, COUNT(*) FROM domains GROUP BY tld ORDER BY COUNT(*) DESC;"
 ```
+
+---
 
 ## Data sources
 
-All sources used are public and free:
+All sources are public and free:
 
-| Source | What it provides |
-|--------|-----------------|
-| crt.sh | Certificate transparency logs (Sectigo) |
-| Wayback Machine | Internet Archive CDX API |
-| urlscan.io | Web scan index (free tier, API key optional) |
+| Source | API | Notes |
+|--------|-----|-------|
+| [crt.sh](https://crt.sh) | `https://crt.sh/?q=%.{tld}&output=json` | Certificate Transparency aggregator by Sectigo |
+| [Wayback Machine](https://web.archive.org) | CDX API | Internet Archive crawl index |
+| [urlscan.io](https://urlscan.io) | REST API | Free tier works, set `URLSCAN_API_KEY` in the script for better results |
+
+---
+
+## Tested on
+
+- **OS:** Arch Linux (kernel 6.x)
+- **Python:** 3.13
+- **TLDs tested:** .co, .mx, .jp, .au, .ke, .de, .io, .com
+
+---
 
 ## Disclaimer
 
-This tool queries only public data sources and does not perform any intrusive scanning. Intended for educational and research purposes.
+WebExplorer only queries public APIs and open datasets. It does not send requests to target domains during the discovery phase. HTTP verification in Phase 2 is a standard web request identical to a browser visit. This tool is intended for educational and research purposes.
