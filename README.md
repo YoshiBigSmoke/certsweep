@@ -2,6 +2,8 @@
 
 A passive domain discovery and reconnaissance tool that finds real websites by TLD or geographic region. It uses public Certificate Transparency Logs, the Internet Archive, and urlscan.io — no intrusive scanning, no target interaction during discovery.
 
+![demo](demo.gif)
+
 ---
 
 ## What it does
