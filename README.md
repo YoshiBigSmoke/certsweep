@@ -1,4 +1,4 @@
-# WebExplorer
+# CertSweep
 
 A passive domain discovery and reconnaissance tool that finds real websites by TLD or geographic region. It uses public Certificate Transparency Logs, the Internet Archive, and urlscan.io — no intrusive scanning, no target interaction during discovery.
 
@@ -8,7 +8,7 @@ A passive domain discovery and reconnaissance tool that finds real websites by T
 
 ## What it does
 
-Given a TLD like `.co` or a region like `latam`, WebExplorer:
+Given a TLD like `.co` or a region like `latam`, CertSweep:
 
 1. **Discovers** domain names from three public sources in parallel
 2. **Verifies** each domain with a DNS lookup and an HTTP/HTTPS probe
@@ -31,7 +31,7 @@ Three sources run in parallel via `ThreadPoolExecutor`:
 
 If the global crt.sh query doesn't reach the domain limit, a **prefix fallback** kicks in: it queries `a%.{tld}`, `b%.{tld}`, ..., `z%.{tld}` in parallel batches of 5 to extract more results.
 
-crt.sh has a known instability problem — its PostgreSQL backend goes down under load. WebExplorer handles this with **patient retry logic**: up to 4 attempts, 60s timeout per attempt, 30s wait between retries. While waiting, it shows the user the retry status in real time.
+crt.sh has a known instability problem — its PostgreSQL backend goes down under load. CertSweep handles this with **patient retry logic**: up to 4 attempts, 60s timeout per attempt, 30s wait between retries. While waiting, it shows the user the retry status in real time.
 
 ### Phase 2 — Verification
 
@@ -43,7 +43,7 @@ Each discovered domain goes through:
 
 ### Phase 3 — Cache
 
-Results are saved to `webexplorer/cache.db` (SQLite) automatically after every successful scan:
+Results are saved to `certsweep/cache.db` (SQLite) automatically after every successful scan:
 
 - **Domain discovery** is saved after Phase 1
 - **Verification results** (IP, status, title, server) are saved after Phase 2
@@ -88,10 +88,10 @@ pip install -r requirements.txt
 ## Installation
 
 ```bash
-git clone https://github.com/YoshiBigSmoke/webexplorer.git
-cd webexplorer
+git clone https://github.com/YoshiBigSmoke/certsweep.git
+cd certsweep
 pip install -r requirements.txt
-python3 webexplorer.py --help
+python3 certsweep.py --help
 ```
 
 Works on any system with Python 3.10+. Tested on **Arch Linux** with Python 3.13.
@@ -102,29 +102,29 @@ Works on any system with Python 3.10+. Tested on **Arch Linux** with Python 3.13
 
 ```bash
 # Single TLD
-python3 webexplorer.py -t .co
-python3 webexplorer.py -t .jp
+python3 certsweep.py -t .co
+python3 certsweep.py -t .jp
 
 # Multiple TLDs in one run
-python3 webexplorer.py -t .ke .ng .za
+python3 certsweep.py -t .ke .ng .za
 
 # Full geographic region
-python3 webexplorer.py -r latam
-python3 webexplorer.py -r africa
-python3 webexplorer.py -r europe
+python3 certsweep.py -r latam
+python3 certsweep.py -r africa
+python3 certsweep.py -r europe
 
 # Generic and modern gTLDs
-python3 webexplorer.py -r generic       # .com .net .org .io .co .app .dev .ai
-python3 webexplorer.py -r new-gtld      # .xyz .online .site .tech .store ...
+python3 certsweep.py -r generic       # .com .net .org .io .co .app .dev .ai
+python3 certsweep.py -r new-gtld      # .xyz .online .site .tech .store ...
 
 # Tune the scan
-python3 webexplorer.py -t .au -l 50     # 50 domains per TLD (default: 30)
-python3 webexplorer.py -t .au -w 20     # 20 parallel threads (default: 15)
-python3 webexplorer.py -t .au -o out.txt  # save live domains to a text file
+python3 certsweep.py -t .au -l 50     # 50 domains per TLD (default: 30)
+python3 certsweep.py -t .au -w 20     # 20 parallel threads (default: 15)
+python3 certsweep.py -t .au -o out.txt  # save live domains to a text file
 
 # Cache
-python3 webexplorer.py --cache-info     # show what's stored locally
-python3 webexplorer.py -t .co --no-cache  # skip cache fallback (still saves new data)
+python3 certsweep.py --cache-info     # show what's stored locally
+python3 certsweep.py -t .co --no-cache  # skip cache fallback (still saves new data)
 ```
 
 ### Flags
@@ -162,7 +162,7 @@ python3 webexplorer.py -t .co --no-cache  # skip cache fallback (still saves new
 
 ## Cache database
 
-The cache is a SQLite file at `webexplorer/cache.db`, created automatically on first run. Schema:
+The cache is a SQLite file at `certsweep/cache.db`, created automatically on first run. Schema:
 
 ```sql
 CREATE TABLE domains (
@@ -184,11 +184,11 @@ Query examples:
 
 ```bash
 # All live .co domains with their IPs and titles
-sqlite3 webexplorer/cache.db \
+sqlite3 certsweep/cache.db \
   "SELECT domain, ip, status, title FROM domains WHERE tld='co' AND alive=1;"
 
 # Domain count per TLD
-sqlite3 webexplorer/cache.db \
+sqlite3 certsweep/cache.db \
   "SELECT tld, COUNT(*) FROM domains GROUP BY tld ORDER BY COUNT(*) DESC;"
 ```
 
@@ -216,4 +216,4 @@ All sources are public and free:
 
 ## Disclaimer
 
-WebExplorer only queries public APIs and open datasets. It does not send requests to target domains during the discovery phase. HTTP verification in Phase 2 is a standard web request identical to a browser visit. This tool is intended for educational and research purposes.
+CertSweep only queries public APIs and open datasets. It does not send requests to target domains during the discovery phase. HTTP verification in Phase 2 is a standard web request identical to a browser visit. This tool is intended for educational and research purposes.

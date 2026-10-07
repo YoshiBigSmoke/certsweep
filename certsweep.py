@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-WebExplorer — Descubre sitios web reales por TLD/región
+CertSweep — Descubre sitios web reales por TLD/región
 Fuentes: crt.sh (Certificate Transparency Logs) + Wayback Machine CDX API
 """
 
@@ -45,12 +45,13 @@ REGIONS = {
 }
 
 BANNER = """[bold cyan]
- ██╗    ██╗███████╗██████╗ ███████╗██╗  ██╗██████╗ ██╗      ██████╗ ██████╗ ███████╗██████╗
- ██║    ██║██╔════╝██╔══██╗██╔════╝╚██╗██╔╝██╔══██╗██║     ██╔═══██╗██╔══██╗██╔════╝██╔══██╗
- ██║ █╗ ██║█████╗  ██████╔╝█████╗   ╚███╔╝ ██████╔╝██║     ██║   ██║██████╔╝█████╗  ██████╔╝
- ██║███╗██║██╔══╝  ██╔══██╗██╔══╝   ██╔██╗ ██╔═══╝ ██║     ██║   ██║██╔══██╗██╔══╝  ██╔══██╗
- ╚███╔███╔╝███████╗██████╔╝███████╗██╔╝ ██╗██║     ███████╗╚██████╔╝██║  ██║███████╗██║  ██║
-  ╚══╝╚══╝ ╚══════╝╚═════╝ ╚══════╝╚═╝  ╚═╝╚═╝     ╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+ ██████╗███████╗██████╗ ████████╗███████╗██╗    ██╗███████╗███████╗██████╗ 
+██╔════╝██╔════╝██╔══██╗╚══██╔══╝██╔════╝██║    ██║██╔════╝██╔════╝██╔══██╗
+██║     █████╗  ██████╔╝   ██║   ███████╗██║ █╗ ██║█████╗  █████╗  ██████╔╝
+██║     ██╔══╝  ██╔══██╗   ██║   ╚════██║██║███╗██║██╔══╝  ██╔══╝  ██╔═══╝ 
+╚██████╗███████╗██║  ██║   ██║   ███████║╚███╔███╔╝███████╗███████╗██║     
+ ╚═════╝╚══════╝╚═╝  ╚═╝   ╚═╝   ╚══════╝ ╚══╝╚══╝ ╚══════╝╚══════╝╚═╝     
+                                                                           
 [/bold cyan][dim]  Explorador de internet por TLD — fuente: crt.sh + Wayback Machine[/dim]
 """
 
@@ -84,7 +85,7 @@ _CRTSH_TIMEOUT  = 60  # segundos esperando respuesta por intento
 
 def _crtsh_global(tld: str, limit: int, log: list | None = None) -> tuple[list[str], str]:
     """Query global a crt.sh con reintentos pacientes. Devuelve (dominios_dedup, msg_error)."""
-    headers = {"User-Agent": "WebExplorer/1.0 (educational)"}
+    headers = {"User-Agent": "CertSweep/1.0 (educational)"}
     last_error = ""
     for attempt in range(_CRTSH_RETRIES):
         try:
@@ -177,7 +178,7 @@ def _wayback_raw(tld: str, limit: int, log: list) -> list[str]:
 
 def _crtsh_prefixes_parallel(tld: str, limit: int, existing_seen: set[str]) -> list[str]:
     """Prefijos en lotes de 5 en paralelo. Sale si 2 lotes seguidos dan vacío."""
-    headers = {"User-Agent": "WebExplorer/1.0 (educational)"}
+    headers = {"User-Agent": "CertSweep/1.0 (educational)"}
     lock = threading.Lock()
     seen = set(existing_seen)
     domains: list[str] = []
@@ -243,7 +244,7 @@ URLSCAN_API_KEY = ""  # opcional: pon tu key aquí para evitar 403
 
 # ── Caché SQLite ────────────────────────────────────────────────────────────
 
-CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webexplorer")
+CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certsweep")
 CACHE_DB  = os.path.join(CACHE_DIR, "cache.db")
 
 
@@ -356,7 +357,7 @@ def _cache_info():
         return
 
     table = Table(
-        title=f"Caché WebExplorer",
+        title=f"Caché CertSweep",
         box=box.ROUNDED, border_style="cyan", header_style="bold cyan",
     )
     table.add_column("TLD",             style="bold white", width=12)
@@ -520,7 +521,7 @@ def fetch_site_info(domain: str) -> dict:
         return result
     result["ip"] = ip
 
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; WebExplorer/1.0)"}
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; CertSweep/1.0)"}
 
     for scheme in ["https", "http"]:
         try:
@@ -703,7 +704,7 @@ def run_explorer(tlds: list[str], limit: int, workers: int, output: str | None, 
 
     if output:
         with open(output, "w", encoding="utf-8") as f:
-            f.write(f"WebExplorer — {datetime.now().isoformat()}\n")
+            f.write(f"CertSweep — {datetime.now().isoformat()}\n")
             f.write(f"TLDs: {', '.join(tlds)}\n\n")
             for r in results:
                 if r["alive"]:
@@ -713,18 +714,18 @@ def run_explorer(tlds: list[str], limit: int, workers: int, output: str | None, 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="WebExplorer — Descubre sitios web reales por TLD o región",
+        description="CertSweep — Descubre sitios web reales por TLD o región",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Ejemplos:
-  python3 webexplorer.py -t .ke              → Kenia
-  python3 webexplorer.py -t .ke .ng .za      → varios TLDs
-  python3 webexplorer.py -r oceania          → región completa
-  python3 webexplorer.py -r generic          → .com .net .org .io ...
-  python3 webexplorer.py -r new-gtld         → TLDs modernos (.xyz .tech .store ...)
-  python3 webexplorer.py -t .com -l 50       → solo .com, 50 dominios
-  python3 webexplorer.py -t .au -l 30 -o resultados.txt
-  python3 webexplorer.py --list-regions
+  python3 certsweep.py -t .ke              → Kenia
+  python3 certsweep.py -t .ke .ng .za      → varios TLDs
+  python3 certsweep.py -r oceania          → región completa
+  python3 certsweep.py -r generic          → .com .net .org .io ...
+  python3 certsweep.py -r new-gtld         → TLDs modernos (.xyz .tech .store ...)
+  python3 certsweep.py -t .com -l 50       → solo .com, 50 dominios
+  python3 certsweep.py -t .au -l 30 -o resultados.txt
+  python3 certsweep.py --list-regions
         """,
     )
     parser.add_argument("-t", "--tld",       nargs="+", help="TLDs (ej: .au .ke)")
