@@ -2,6 +2,8 @@
 
 A passive domain discovery and reconnaissance tool that finds real websites by TLD or geographic region. It uses public Certificate Transparency Logs, the Internet Archive, and urlscan.io — no intrusive scanning, no target interaction during discovery.
 
+**A study project.** I built it to learn how much of the web can be mapped from public records alone, without touching a single target: Certificate Transparency logs, the Internet Archive and urlscan.io. It is not a professional tool, just an experiment I learned a lot from.
+
 ![demo](demo.gif)
 
 ---
