@@ -219,3 +219,9 @@ All sources are public and free:
 ## Disclaimer
 
 CertSweep only queries public APIs and open datasets. It does not send requests to target domains during the discovery phase. HTTP verification in Phase 2 is a standard web request identical to a browser visit. This tool is intended for educational and research purposes.
+
+---
+
+## License
+
+[MIT](LICENSE)
